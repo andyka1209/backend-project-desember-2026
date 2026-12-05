@@ -1,0 +1,506 @@
+{
+  "info": {
+    "_postman_id": "7a1f2c9e-5b3d-4c8a-9e21-swimease-retest",
+    "name": "SwimEase - Retest Setelah Reset",
+    "description": "Urutan pengujian 10 skenario SwimEase setelah database direset. Base URL: http://localhost:5000/api. Jalankan folder secara berurutan (Collection Runner) atau request satu per satu dari atas ke bawah.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:5000/api" },
+    { "key": "adminEmail", "value": "admin@swimease.local" },
+    { "key": "adminPassword", "value": "{{ADMIN_PASSWORD}}" },
+    { "key": "customerEmail", "value": "retest.customer01@swimease.local" },
+    { "key": "customerPassword", "value": "Rahasia123" },
+    { "key": "adminToken", "value": "" },
+    { "key": "customerToken", "value": "" },
+    { "key": "ticketId", "value": "" },
+    { "key": "scheduleId", "value": "" },
+    { "key": "visitDate", "value": "2026-12-15T02:00:00.000Z" },
+    { "key": "orderId", "value": "" },
+    { "key": "orderCode", "value": "" },
+    { "key": "grossAmount", "value": "" },
+    { "key": "poolBookingId", "value": "" },
+    { "key": "poolOrderId", "value": "" },
+    { "key": "ticketCode", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "01 - Login Admin",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\"\n}"
+        },
+        "url": { "raw": "{{baseUrl}}/auth/login", "host": ["{{baseUrl}}"], "path": ["auth", "login"] },
+        "description": "Ekspektasi: 200, data.user.role = 'admin', data.accessToken terisi."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));",
+              "pm.test('role admin', () => pm.expect(pm.response.json().data.user.role).to.eql('admin'));",
+              "pm.collectionVariables.set('adminToken', pm.response.json().data.accessToken);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "02 - Registrasi Pelanggan Baru",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Retest Customer\",\n  \"email\": \"{{customerEmail}}\",\n  \"password\": \"{{customerPassword}}\"\n}"
+        },
+        "url": { "raw": "{{baseUrl}}/auth/register", "host": ["{{baseUrl}}"], "path": ["auth", "register"] },
+        "description": "Ekspektasi: 201, data.user.role = 'customer', data.accessToken terisi. Jika dijalankan dua kali: 409 EMAIL_EXISTS (ganti customerEmail)."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 201', () => pm.response.to.have.status(201));",
+              "pm.test('role customer', () => pm.expect(pm.response.json().data.user.role).to.eql('customer'));",
+              "pm.collectionVariables.set('customerToken', pm.response.json().data.accessToken);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "03 - Login Pelanggan Baru",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"{{customerEmail}}\",\n  \"password\": \"{{customerPassword}}\"\n}"
+        },
+        "url": { "raw": "{{baseUrl}}/auth/login", "host": ["{{baseUrl}}"], "path": ["auth", "login"] },
+        "description": "Ekspektasi: 200, data.accessToken terisi."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));",
+              "pm.collectionVariables.set('customerToken', pm.response.json().data.accessToken);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "04a - Lihat Katalog Tiket",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/catalog/tickets?available=true&limit=20",
+          "host": ["{{baseUrl}}"],
+          "path": ["catalog", "tickets"],
+          "query": [
+            { "key": "available", "value": "true" },
+            { "key": "limit", "value": "20" }
+          ]
+        },
+        "description": "Ekspektasi: 200, data.items berisi tiket master (stok > 0). Ambil satu id -> simpan ke ticketId."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));",
+              "const items = pm.response.json().data.items || [];",
+              "pm.test('ada tiket tersedia', () => pm.expect(items.length).to.be.above(0));",
+              "const pick = items.find(i => Number(i.stock) > 0) || items[0];",
+              "if (pick) pm.collectionVariables.set('ticketId', pick.id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "04b - Lihat Jadwal Kolam (pilih sesi)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/catalog/schedules?available=true&limit=50",
+          "host": ["{{baseUrl}}"],
+          "path": ["catalog", "schedules"],
+          "query": [
+            { "key": "available", "value": "true" },
+            { "key": "limit", "value": "50" }
+          ]
+        },
+        "description": "Ekspektasi: 200. Pilih sesi yang tanggalnya >= hari ini. Simpan id -> scheduleId dan tanggalnya untuk visitDate (format ISO dengan offset)."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));",
+              "const items = pm.response.json().data.items || [];",
+              "const today = new Date().toISOString().slice(0,10);",
+              "const pick = items.find(s => s.scheduleDate >= today && Number(s.capacity) > Number(s.bookedCapacity));",
+              "pm.test('ada jadwal tersedia', () => pm.expect(Boolean(pick)).to.eql(true));",
+              "if (pick) {",
+              "  pm.collectionVariables.set('scheduleId', pick.id);",
+              "  pm.collectionVariables.set('visitDate', pick.scheduleDate + 'T' + (pick.startTime || '08:00:00') + '.000+07:00');",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "05 - Buat Pesanan Tiket",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{customerToken}}" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"itemKind\": \"ticket\",\n  \"itemId\": \"{{ticketId}}\",\n  \"scheduleId\": \"{{scheduleId}}\",\n  \"visitDate\": \"{{visitDate}}\",\n  \"quantity\": 2\n}"
+        },
+        "url": { "raw": "{{baseUrl}}/orders", "host": ["{{baseUrl}}"], "path": ["orders"] },
+        "description": "Ekspektasi: 201. data.order.status = pending_payment, orderCode seperti ORD-YYYYMMDD-XXXX, totalAmount = harga x quantity. Simpan data.order.id dan orderCode."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 201', () => pm.response.to.have.status(201));",
+              "const d = pm.response.json().data;",
+              "pm.test('status pending_payment', () => pm.expect(d.order.status).to.eql('pending_payment'));",
+              "pm.collectionVariables.set('orderId', d.order.id);",
+              "pm.collectionVariables.set('orderCode', d.order.orderCode);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "06a - Pengajuan Sewa Kolam",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{customerToken}}" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"scheduleId\": \"{{poolScheduleId}}\",\n  \"participantCount\": 20,\n  \"notes\": \"Retest sewa kolam penuh\"\n}"
+        },
+        "url": { "raw": "{{baseUrl}}/pool-bookings", "host": ["{{baseUrl}}"], "path": ["pool-bookings"] },
+        "description": "PENTING: pakai sesi LAIN tanpa tiket terjual (rental_price > 0, booked_capacity = 0). Isi collection variable poolScheduleId dulu (ambil dari 04b). Ekspektasi: 201, status = requested."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 201', () => pm.response.to.have.status(201));",
+              "const d = pm.response.json().data;",
+              "pm.test('status requested', () => pm.expect(d.status).to.eql('requested'));",
+              "pm.collectionVariables.set('poolBookingId', d.id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "06b - Admin Menyetujui Sewa Kolam",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+        "url": {
+          "raw": "{{baseUrl}}/admin/pool-bookings/{{poolBookingId}}/approve",
+          "host": ["{{baseUrl}}"],
+          "path": ["admin", "pool-bookings", "{{poolBookingId}}", "approve"]
+        },
+        "description": "Ekspektasi: 200. Status pengajuan -> approved, dan otomatis dibuat order pool_rental berstatus pending_payment. Simpan id order sewa (data.order.id atau data.orderId)."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));",
+              "const d = pm.response.json().data || {};",
+              "const order = d.order || d.poolBooking?.order || {};",
+              "if (order.id) pm.collectionVariables.set('poolOrderId', order.id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "07a - Buat Token Pembayaran (Midtrans Snap)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Authorization", "value": "Bearer {{customerToken}}" }],
+        "url": {
+          "raw": "{{baseUrl}}/orders/{{orderId}}/payment-token",
+          "host": ["{{baseUrl}}"],
+          "path": ["orders", "{{orderId}}", "payment-token"]
+        },
+        "description": "Ekspektasi: 200, data.token (snap token) dan data.amount. Simpan amount ke grossAmount (format 2 desimal) untuk webhook. Jika Midtrans tidak dikonfigurasi: 500 MIDTRANS_CONFIG_MISSING."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));",
+              "const d = pm.response.json().data || {};",
+              "pm.test('ada token', () => pm.expect(Boolean(d.token)).to.eql(true));",
+              "pm.collectionVariables.set('grossAmount', String(d.amount));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "07b - Simulasi Webhook Settlement (Midtrans)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"order_id\": \"{{orderCode}}\",\n  \"status_code\": \"200\",\n  \"gross_amount\": \"{{grossAmount}}\",\n  \"signature_key\": \"{{webhookSignature}}\",\n  \"transaction_status\": \"settlement\",\n  \"payment_type\": \"qris\"\n}"
+        },
+        "url": { "raw": "{{baseUrl}}/payments/midtrans/webhook", "host": ["{{baseUrl}}"], "path": ["payments", "midtrans", "webhook"] },
+        "description": "signature_key = SHA512(order_id + status_code + gross_amount + MIDTRANS_SERVER_KEY). Isi collection variable webhookSignature dulu via Pre-request script (lihat tab Pre-request). Ekspektasi: 200, order -> paid, tiket diterbitkan (issuedTicketsCount > 0)."
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const crypto = require('crypto-js');",
+              "const orderId = pm.collectionVariables.get('orderCode');",
+              "const gross = pm.collectionVariables.get('grossAmount');",
+              "const serverKey = pm.collectionVariables.get('midtransServerKey');",
+              "const raw = orderId + '200' + gross + serverKey;",
+              "pm.collectionVariables.set('webhookSignature', crypto.SHA512(raw).toString(crypto.enc.Hex));"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "08a - Admin Melihat Daftar Pesanan",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+        "url": {
+          "raw": "{{baseUrl}}/admin/orders?status=pending_payment&limit=20",
+          "host": ["{{baseUrl}}"],
+          "path": ["admin", "orders"],
+          "query": [
+            { "key": "status", "value": "pending_payment" },
+            { "key": "limit", "value": "20" }
+          ]
+        },
+        "description": "Ekspektasi: 200, data.items berisi pesanan baru (tiket & sewa kolam) milik pelanggan retest. Ini yang dipakai halaman Pesanan Admin."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));",
+              "const items = pm.response.json().data.items || [];",
+              "pm.test('ada pesanan', () => pm.expect(items.length).to.be.above(0));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "08b - Ubah Status Pesanan (batalkan pesanan sewa)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{adminToken}}" }
+        ],
+        "body": { "mode": "raw", "raw": "{\n  \"reason\": \"Retest pembatalan oleh admin\"\n}" },
+        "url": {
+          "raw": "{{baseUrl}}/admin/orders/{{poolOrderId}}/cancel",
+          "host": ["{{baseUrl}}"],
+          "path": ["admin", "orders", "{{poolOrderId}}", "cancel"]
+        },
+        "description": "Ekspektasi: 200, status pesanan -> cancelled dan kuota sesi dilepas. (Endopint lain: POST /admin/orders/:id/refund-flag dengan body { needsRefund, reason }.)"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "09a - Pelanggan Melihat Kode Tiket",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{customerToken}}" }],
+        "url": {
+          "raw": "{{baseUrl}}/tickets/my?status=paid",
+          "host": ["{{baseUrl}}"],
+          "path": ["tickets", "my"],
+          "query": [
+            { "key": "status", "value": "paid" }
+          ]
+        },
+        "description": "Ekspektasi: 200, data.items berisi tiket dengan ticketCode format TIX-<18 hex>. Simpan ticketCode."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));",
+              "const items = pm.response.json().data.items || [];",
+              "pm.test('ada tiket', () => pm.expect(items.length).to.be.above(0));",
+              "if (items[0]?.ticketCode) pm.collectionVariables.set('ticketCode', items[0].ticketCode);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "09b - Admin Cek Tiket (tanpa konsumsi)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{adminToken}}" }
+        ],
+        "body": { "mode": "raw", "raw": "{\n  \"ticketCode\": \"{{ticketCode}}\"\n}" },
+        "url": { "raw": "{{baseUrl}}/admin/tickets/check", "host": ["{{baseUrl}}"], "path": ["admin", "tickets", "check"] },
+        "description": "Ekspektasi: 200 'Tiket valid'. Kode huruf kecil otomatis dinormalisasi. Customer yang memanggil endpoint ini harus 403."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "09c - Admin Konfirmasi Pakai Tiket",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{adminToken}}" }
+        ],
+        "body": { "mode": "raw", "raw": "{\n  \"ticketCode\": \"{{ticketCode}}\"\n}" },
+        "url": { "raw": "{{baseUrl}}/admin/tickets/confirm", "host": ["{{baseUrl}}"], "path": ["admin", "tickets", "confirm"] },
+        "description": "Ekspektasi: 200 'Tiket berhasil digunakan'. Kirim ulang -> 409 (tiket tidak bisa dipakai 2x)."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "10a - Dashboard Admin Mengecek Data Baru",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+        "url": { "raw": "{{baseUrl}}/admin/dashboard", "host": ["{{baseUrl}}"], "path": ["admin", "dashboard"] },
+        "description": "Ekspektasi: 200. customers.total = 1 (pelanggan retest), orders.total >= 2, tickets.total >= 2."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));",
+              "const d = pm.response.json().data;",
+              "pm.test('customer baru tercatat', () => pm.expect(d.customers.total).to.be.at.least(1));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "10b - Admin Halaman Pesanan & Pelanggan",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+        "url": { "raw": "{{baseUrl}}/admin/customers?limit=20", "host": ["{{baseUrl}}"], "path": ["admin", "customers"], "query": [{ "key": "limit", "value": "20" }] },
+        "description": "Ekspektasi: 200. Pelanggan retest muncul di daftar (halaman Pelanggan Admin)."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));",
+              "const items = pm.response.json().data.items || [];",
+              "pm.test('pelanggan retest muncul', () => pm.expect(items.some(u => u.email === pm.collectionVariables.get('customerEmail'))).to.eql(true));"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

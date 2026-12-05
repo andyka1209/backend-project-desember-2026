@@ -1,0 +1,32 @@
+# Dependency
+node_modules/
+
+# Build output
+dist/
+
+# Environment (rahasia tidak boleh masuk repo)
+.env
+.env.local
+.env.*.local
+
+# Log
+*.log
+npm-debug.log*
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Drizzle: snapshot/meta WAJIB ikut git, kalau tidak `drizzle-kit generate` kehilangan baseline
+
+# Arsip
+*.rar
+
+# TypeScript
+*.tsbuildinfo
