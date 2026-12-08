@@ -42,6 +42,9 @@ export const users = pgTable(
     /** Alamat pengiriman default untuk pesanan F&B. */
     address: text('address'),
 
+    /** URL foto profil (Cloudinary). Null = tampilkan inisial nama. */
+    avatarUrl: text('avatar_url'),
+
     /**
      * Dinaikkan saat logout / ganti password. Token membawa versi lama sehingga
      * bisa dicabut tanpa menyimpan daftar token di server.

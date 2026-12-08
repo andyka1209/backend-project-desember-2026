@@ -45,7 +45,10 @@ export function uploadMiddleware(req: Request, res: Response, next: NextFunction
   });
 }
 
-const ALLOWED_FOLDERS = new Set(['tickets', 'categories']);
+const ALLOWED_FOLDERS = new Set(['tickets', 'categories', 'hero', 'avatars']);
+
+/** Folder yang boleh dipakai pelanggan (hanya foto profil). */
+const CUSTOMER_FOLDERS = new Set(['avatars']);
 
 export async function uploadImageController(req: Request, res: Response, next: NextFunction) {
   try {
@@ -71,6 +74,15 @@ export async function uploadImageController(req: Request, res: Response, next: N
 
     const rawFolder = typeof req.body?.folder === 'string' ? req.body.folder : 'tickets';
     const folder = ALLOWED_FOLDERS.has(rawFolder) ? rawFolder : 'tickets';
+
+    // Pelanggan hanya boleh mengunggah foto profil; folder lain khusus admin.
+    if (admin.role !== 'admin' && !CUSTOMER_FOLDERS.has(folder)) {
+      throw new AppError(
+        403,
+        'FORBIDDEN',
+        'Pelanggan hanya dapat mengunggah foto profil (folder avatars)',
+      );
+    }
 
     const uploaded = await uploadImageBuffer(req.file.buffer, `swimease/${folder}`);
 

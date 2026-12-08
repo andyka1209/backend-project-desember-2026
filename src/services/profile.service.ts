@@ -15,6 +15,15 @@ export const updateProfileSchema = z.object({
     .nullable()
     .optional(),
   address: z.string().trim().max(500, 'Alamat maksimal 500 karakter').nullable().optional(),
+  /** URL foto profil dari endpoint upload (Cloudinary). Kirim null untuk menghapus foto. */
+  avatarUrl: z
+    .string()
+    .trim()
+    .url('URL foto tidak valid')
+    .refine((value) => value.startsWith('https://'), 'URL foto harus https')
+    .max(500, 'URL foto terlalu panjang')
+    .nullable()
+    .optional(),
 });
 
 export const changePasswordSchema = z
@@ -44,6 +53,7 @@ function publicProfile(user: typeof users.$inferSelect) {
     email: user.email,
     phone: user.phone,
     address: user.address,
+    avatarUrl: user.avatarUrl,
     role: user.role,
     status: user.status,
     isVerified: user.isVerified,

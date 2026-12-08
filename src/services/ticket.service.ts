@@ -265,7 +265,8 @@ export async function listMyTickets(
 ) {
   // Filter 'pending' harus menampilkan pesanan yang belum punya tiket terbit,
   // jadi sumber datanya ticket_bookings (bukan issued_tickets).
-  const conditions = [eq(ticketBookings.userId, userId)];
+
+  const conditions = [eq(ticketBookings.userId, userId), eq(ticketBookings.orderType, 'ticket')];
 
   if (statusFilter) {
     switch (statusFilter) {
@@ -304,6 +305,9 @@ export async function listMyTickets(
         bookingStatus: ticketBookings.status,
         orderCode: orders.orderCode,
         orderStatus: orders.status,
+        orderId: orders.id,
+        orderTotal: orders.totalAmount,
+        orderExpiresAt: orders.expiresAt,
         ticketName: tickets.name,
         scheduleName: poolSchedules.name,
         startTime: poolSchedules.startTime,
@@ -341,6 +345,9 @@ export async function listMyTickets(
     usedAt: row.usedAt,
     orderCode: row.orderCode,
     bookingCode: row.bookingCode,
+    orderId: row.orderId,
+    totalAmount: row.orderTotal,
+    expiresAt: row.orderExpiresAt,
     schedule: row.scheduleName
       ? {
           name: row.scheduleName,

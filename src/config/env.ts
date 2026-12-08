@@ -22,6 +22,8 @@ const envSchema = z.object({
   CLOUDINARY_API_KEY: z.string().default(''),
   CLOUDINARY_API_SECRET: z.string().default(''),
   APP_FRONTEND_URL: z.string().default('http://localhost:3000'),
+  /** Foto kartu beranda pelanggan (URL dipisah koma, maksimal 8). */
+  HERO_IMAGE_URLS: z.string().default(''),
   /** Aktifkan bila server berada di belakang reverse proxy (nginx, Railway, dsb). */
   TRUST_PROXY: z
     .enum(['true', 'false'])

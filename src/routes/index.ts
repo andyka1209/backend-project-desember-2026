@@ -2,6 +2,7 @@ import { Router } from 'express';
 import adminRoutes from './admin.routes';
 import authRoutes from './auth.routes';
 import catalogRoutes from './catalog.routes';
+import heroRoutes from './hero.routes';
 import notificationRoutes from './notification.routes';
 import poolBookingRoutes, { adminPoolBookingRoutes } from './pool-booking.routes';
 import transactionRoutes from './transaction.routes';
@@ -21,6 +22,7 @@ apiRouter.get('/health', (_req, res) => {
 
 apiRouter.use('/auth', authRoutes);
 apiRouter.use('/catalog', catalogRoutes);
+apiRouter.use('/hero', heroRoutes);
 apiRouter.use('/uploads', uploadRoutes);
 apiRouter.use('/notifications', notificationRoutes);
 apiRouter.use('/pool-bookings', poolBookingRoutes);

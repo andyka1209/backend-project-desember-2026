@@ -9,13 +9,12 @@ const asyncHandler =
     Promise.resolve(handler(req, res, next)).catch(next);
   };
 
-/** Upload gambar katalog (admin). Di-mount pada `/api/uploads`. */
+/** Upload gambar katalog (admin) dan foto profil (customer, folder avatars). Di-mount pada `/api/uploads`. */
 export const uploadRoutes = Router();
 
 uploadRoutes.post(
   '/image',
   requireAuth,
-  requireRole('admin'),
   uploadMiddleware,
   asyncHandler(uploadImageController),
 );
