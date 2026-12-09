@@ -5,9 +5,9 @@ node_modules/
 dist/
 
 # Environment (rahasia tidak boleh masuk repo)
-.env
-.env.local
-.env.*.local
+# Semua file .env* diabaikan, kecuali template .env.example.
+.env*
+!.env.example
 
 # Log
 *.log
@@ -30,7 +30,3 @@ Thumbs.db
 
 # TypeScript
 *.tsbuildinfo
-
-# Salinan .env lama (berisi kredensial) tidak boleh masuk repo
-.env.before-ssl-fix
-.env.bak
