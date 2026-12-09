@@ -14,6 +14,7 @@
     "db:check-enums": "tsx scripts/check-enums.ts",
     "db:dry-run": "tsx scripts/migration-dry-run.ts",
     "db:seed": "tsx scripts/seed-admin.ts && tsx scripts/seed-catalog.ts",
+    "admin:reset-password": "tsx scripts/reset-admin-password.ts",
     "bookings:expire": "tsx scripts/expire-bookings.ts",
     "smoke": "tsx scripts/smoke-test.ts && tsx scripts/smoke-flow.ts && tsx scripts/smoke-race.ts && tsx scripts/smoke-pool.ts && tsx scripts/smoke-pool-cancel.ts",
     "smoke:flow": "tsx scripts/smoke-flow.ts",
@@ -29,6 +30,9 @@
   "author": "",
   "license": "ISC",
   "private": true,
+  "engines": {
+    "node": ">=22"
+  },
   "dependencies": {
     "bcryptjs": "^3.0.3",
     "cloudinary": "^2.11.0",

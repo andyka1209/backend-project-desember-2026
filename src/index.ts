@@ -7,7 +7,9 @@ import { closeDatabase } from './config/db';
 import { corsOrigins, env, isProduction } from './config/env';
 import { errorHandler, notFoundHandler } from './middlewares/error.middleware';
 import apiRouter from './routes';
-import { expireStaleOrders, expireStaleTickets } from './services/order.service';
+import { runHousekeeping } from './services/housekeeping.service';
+
+export { runHousekeeping };
 
 const app = express();
 
@@ -81,76 +83,59 @@ app.use('/api', apiRouter);
 app.use(notFoundHandler);
 app.use(errorHandler);
 
-// Jalankan server SATU KALI.
-const server = app.listen(env.PORT, () => {
-  console.log(`Server running on http://localhost:${env.PORT} (${env.NODE_ENV})`);
-});
-
 /* -------------------------------------------------------------------------- */
-/*                       Job expiry order & tiket                             */
+/*            Standalone server (lokal / Docker) vs serverless (Vercel)       */
 /* -------------------------------------------------------------------------- */
 
 const JOB_INTERVAL_MS = 60_000;
-let jobRunning = false;
 
-async function runHousekeeping(): Promise<void> {
-  if (jobRunning) return;
+// Di Vercel fungsi hanya meng-import `app`; listen() dan setInterval tidak boleh
+// dijalankan karena setiap instance akan membuka port & timer sendiri.
+const isServerless = Boolean(process.env.VERCEL);
 
-  jobRunning = true;
+if (!isServerless) {
+  // Jalankan server SATU KALI.
+  const server = app.listen(env.PORT, () => {
+    console.log(`Server running on http://localhost:${env.PORT} (${env.NODE_ENV})`);
+  });
 
-  try {
-    const [orders, tickets] = await Promise.all([
-      expireStaleOrders(),
-      expireStaleTickets(),
-    ]);
+  // Tidak dijalankan saat test.
+  const housekeepingTimer =
+    env.NODE_ENV === 'test'
+      ? null
+      : setInterval(() => {
+          void runHousekeeping().catch((error) =>
+            console.error('[job] gagal menjalankan housekeeping:', error),
+          );
+        }, JOB_INTERVAL_MS);
 
-    if (orders > 0 || tickets > 0) {
-      console.log(
-        `[job] ${orders} pesanan kedaluwarsa, ${tickets} tiket kedaluwarsa`,
-      );
-    }
-  } catch (error) {
-    console.error('[job] gagal menjalankan housekeeping:', error);
-  } finally {
-    jobRunning = false;
+  /* --------------------------- Graceful shutdown --------------------------- */
+
+  let isShuttingDown = false;
+
+  for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+    process.on(signal, () => {
+      if (isShuttingDown) return;
+      isShuttingDown = true;
+
+      console.log(`\n${signal} received, shutting down...`);
+
+      if (housekeepingTimer) {
+        clearInterval(housekeepingTimer);
+      }
+
+      server.close(() => {
+        void closeDatabase()
+          .then(() => {
+            process.exit(0);
+          })
+          .catch((error) => {
+            console.error('Gagal menutup database:', error);
+            process.exit(1);
+          });
+      });
+    });
   }
 }
 
-// Tidak dijalankan saat test.
-const housekeepingTimer =
-  env.NODE_ENV === 'test'
-    ? null
-    : setInterval(() => void runHousekeeping(), JOB_INTERVAL_MS);
-
-/* -------------------------------------------------------------------------- */
-/*                            Graceful shutdown                               */
-/* -------------------------------------------------------------------------- */
-
-let isShuttingDown = false;
-
-for (const signal of ['SIGINT', 'SIGTERM'] as const) {
-  process.on(signal, () => {
-    if (isShuttingDown) return;
-    isShuttingDown = true;
-
-    console.log(`\n${signal} received, shutting down...`);
-
-    if (housekeepingTimer) {
-      clearInterval(housekeepingTimer);
-    }
-
-    server.close(() => {
-      void closeDatabase()
-        .then(() => {
-          process.exit(0);
-        })
-        .catch((error) => {
-          console.error('Gagal menutup database:', error);
-          process.exit(1);
-        });
-    });
-  });
-}
-
-export { runHousekeeping };
 export default app;

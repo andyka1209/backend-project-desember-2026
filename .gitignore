@@ -30,3 +30,7 @@ Thumbs.db
 
 # TypeScript
 *.tsbuildinfo
+
+# Salinan .env lama (berisi kredensial) tidak boleh masuk repo
+.env.before-ssl-fix
+.env.bak

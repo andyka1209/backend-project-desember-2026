@@ -1,4 +1,6 @@
 import { Router } from 'express';
+import { env } from '../config/env';
+import { runHousekeeping } from '../services/housekeeping.service';
 import adminRoutes from './admin.routes';
 import authRoutes from './auth.routes';
 import catalogRoutes from './catalog.routes';
@@ -19,6 +21,30 @@ export const apiRouter = Router();
 apiRouter.get('/health', (_req, res) => {
   res.json({ success: true, message: 'API is running', data: { uptime: process.uptime() } });
 });
+
+/**
+ * Housekeeping manual untuk cron eksternal / Vercel Cron (serverless tidak punya
+ * proses yang hidup terus). Dilindungi `Authorization: Bearer <CRON_SECRET>
+ * atau `?secret=`; tidak didaftarkan bila CRON_SECRET kosong.
+ */
+if (env.CRON_SECRET) {
+  apiRouter.all('/internal/expire', async (req, res, next) => {
+    const bearer = req.header('authorization')?.replace(/^Bearer\s+/i, '').trim();
+    const provided = bearer || String(req.query.secret ?? '');
+
+    if (provided !== env.CRON_SECRET) {
+      res.status(401).json({ success: false, message: 'Unauthorized' });
+      return;
+    }
+
+    try {
+      const result = await runHousekeeping();
+      res.json({ success: true, message: 'OK', data: result });
+    } catch (error) {
+      next(error);
+    }
+  });
+}
 
 apiRouter.use('/auth', authRoutes);
 apiRouter.use('/catalog', catalogRoutes);

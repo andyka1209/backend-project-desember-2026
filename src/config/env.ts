@@ -15,6 +15,18 @@ const envSchema = z.object({
     .enum(['true', 'false'])
     .default('false')
     .transform((value) => value === 'true'),
+  /** Path CA Aiven (relatif terhadap cwd), dipakai saat DATABASE_SSL=true. */
+  DATABASE_CA_PATH: z.string().default('certs/ca.pem'),
+  /**
+   * Isi CA (PEM) langsung dari env. Dipakai di platform serverless (Vercel)
+   * yang tidak membawa folder certs/ ke runtime. Utamakan ini di atas file.
+   */
+  DATABASE_CA_CERT: z.string().default(''),
+  /**
+   * Secret endpoint housekeeping `/api/internal/expire`.
+   * Kosong = endpoint tidak didaftarkan (hanya cron internal yang jalan).
+   */
+  CRON_SECRET: z.string().default(''),
   MIDTRANS_SERVER_KEY: z.string().default(''),
   MIDTRANS_SIGNATURE_SECRET_KEY: z.string().default(''),
   MIDTRANS_IS_PRODUCTION: z.enum(['true', 'false']).default('false'),

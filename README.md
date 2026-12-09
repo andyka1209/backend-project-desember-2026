@@ -88,6 +88,7 @@ Wajib: `DATABASE_URL`, `JWT_SECRET` (min 32 karakter). Daftar lengkap ada di
 | `BCRYPT_ROUNDS`                  | 12                    | Cost hashing password                 |
 | `JWT_EXPIRES_IN_SECONDS`         | 86400                 | Umur access token (detik)             |
 | `DATABASE_SSL`                   | false                 | `true` untuk Postgres dengan SSL      |
+| `DATABASE_CA_PATH`               | certs/ca.pem          | Path CA Aiven (dipakai saat SSL aktif) |
 | `MIDTRANS_SERVER_KEY`            | —                     | Server key Midtrans                   |
 | `MIDTRANS_SIGNATURE_SECRET_KEY`  | —                     | Kunci signature webhook (fallback ke server key) |
 | `MIDTRANS_IS_PRODUCTION`         | false                 | Sandbox / production                  |
@@ -150,3 +151,66 @@ expiry, sewa kolam, notifikasi, audit, dan ekspor CSV.
 Hasil terakhir: **200 pemeriksaan lolos, 0 gagal** (rincian: `smoke-test` 130,
 `smoke-flow` 38, `smoke-race` 14, `smoke-pool` 18). Sebelum menjalankan smoke,
 pastikan server berjalan dan `npm run db:check` + `npm run db:check-enums` OK.
+
+## Deploy (Vercel + Netlify)
+
+Backend ini **API-only**, jadi cukup di-deploy ke Vercel; frontend Flutter Web
+(customer & admin) ke Netlify.
+
+### Backend — Vercel
+
+1. Root directory project: `back-end`. `vercel.json` sudah mengarahkan fungsi ke
+   `src/index.ts` (default export `app`); `app.listen()`/job interval otomatis
+   dilewati saat `VERCEL` terdeteksi.
+2. Environment Variables yang **wajib** diisi di dashboard Vercel:
+
+   | Key | Nilai |
+   | --- | --- |
+   | `NODE_ENV` | `production` |
+   | `DATABASE_URL` | connection string Aiven (tanpa `sslmode`) |
+   | `DATABASE_SSL` | `true` |
+   | `DATABASE_CA_CERT` | isi seluruh `certs/ca.pem` (folder `certs/` tidak ikut ke serverless) |
+   | `JWT_SECRET` | string acak ≥ 32 karakter |
+   | `CRON_SECRET` | string acak; mengaktifkan `/api/internal/expire` |
+   | `CORS_ORIGINS` | `https://<customer>.netlify.app,https://<admin>.netlify.app` |
+   | `TRUST_PROXY` | `true` |
+   | `MIDTRANS_SERVER_KEY`, `CLOUDINARY_*` | opsional |
+
+3. **Akun admin tidak dibuat otomatis saat deploy.** Seed dijalankan sekali dari
+   mesin lokal (lokal & Vercel memakai database yang sama, cukup jalankan sekali):
+
+   ```powershell
+   npm run db:seed                 # membuat admin bila belum ada
+   npm run admin:reset-password    # bila sudah ada tapi password tidak cocok
+   ```
+
+   Kredensial diambil dari `ADMIN_EMAIL` / `ADMIN_PASSWORD` di `.env`.
+
+4. `DATABASE_URL` boleh berakhiran `?sslmode=require`; parameter SSL dibuang
+   otomatis oleh `src/config/database-options.ts` agar CA di kode tidak ditimpa.
+
+### Job per-menit di Vercel
+
+Fungsi Vercel hanya hidup saat ada request, jadi order/tiket yang lewat batas
+bayar tidak akan disapu sendiri. Isi `CRON_SECRET` (string acak) lalu jadwalkan
+pemanggilan `GET /api/internal/expire` tiap menit dari cron eksternal
+(cron-job.org, UptimeRobot, GitHub Actions), contoh:
+
+```
+https://<backend>.vercel.app/api/internal/expire?secret=<CRON_SECRET>
+```
+
+Endpoint itu tidak didaftarkan bila `CRON_SECRET` kosong. Di host long-running
+(Render/Railway/Docker) job per-menit tetap jalan otomatis dari `src/index.ts`,
+jadi `CRON_SECRET` tidak diperlukan.
+
+### Frontend — Netlify
+
+Build Flutter Web dengan base URL backend yang sudah di-deploy:
+
+```powershell
+flutter build web --release --dart-define=API_BASE_URL=https://<backend>.vercel.app/api
+```
+
+Tanpa `--dart-define`, aplikasi tetap memakai `http://localhost:5000/api` dan
+login akan selalu gagal di domain Netlify.
