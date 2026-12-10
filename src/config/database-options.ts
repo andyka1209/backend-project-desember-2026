@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { PoolConfig } from 'pg';
 import { env } from './env';
+import { AIVEN_CA_PEM } from './aiven-ca';
 
 /** Path absolut CA Aiven (default <cwd>/certs/ca.pem). */
 export const caPath = path.resolve(process.cwd(), env.DATABASE_CA_PATH);
@@ -53,16 +54,14 @@ export function buildSslConfig(): PoolConfig['ssl'] {
   }
 
   if (!fs.existsSync(caPath)) {
-    // Platform serverless (Vercel) tidak membawa folder certs/ ke runtime.
-    // Di sana pakai DATABASE_CA_CERT; di host long-running sertifikat Aiven
-    // sudah umum dipercaya sistem operasi, jadi verifikasi penuh tetap aktif.
+    // Serverless platforms (Vercel) do not ship the certs/ folder to the runtime.
+    // Fall back to the bundled Aiven CA so TLS verification still works.
     if (process.env.VERCEL) {
       console.warn(
-        '[db] DATABASE_CA_CERT belum diisi. Memakai CA publik Node.js; ' +
-          'isi DATABASE_CA_CERT dengan isi certs/ca.pem bila koneksi gagal ' +
-          'SELF_SIGNED_CERT_IN_CHAIN.',
+        '[db] certs/ca.pem not found; using the bundled Aiven CA (src/config/aiven-ca.ts). ' +
+          'Set DATABASE_CA_CERT to override it.',
       );
-      return { rejectUnauthorized: true };
+      return { ca: AIVEN_CA_PEM, rejectUnauthorized: true };
     }
 
     throw new Error(
