@@ -14,27 +14,36 @@ export { runHousekeeping };
 const app = express();
 
 app.disable('x-powered-by');
-app.use(helmet());
+// API is a JSON service consumed by a separate web origin (Netlify/Vercel).
+// The default Cross-Origin-Resource-Policy would block those cross-site fetches
+// even when CORS is configured, so allow cross-origin resource sharing here.
+app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
 
-/** Saat development, izinkan semua port localhost (Flutter Web memakai port acak). */
+/** In development, allow all localhost ports (Flutter Web picks a random port). */
 const localDevOrigin = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
 
 app.use(
   cors({
     origin: (origin, callback) => {
-      // Request tanpa Origin (Postman, curl, server-to-server).
+      // Requests without an Origin header (Postman, curl, server-to-server).
       if (!origin) return callback(null, true);
 
-      // Origin yang terdaftar di CORS_ORIGINS.
+      // Explicitly allow-listed origins from CORS_ORIGINS.
       if (corsOrigins.includes(origin)) return callback(null, true);
 
-      // Izinkan localhost hanya saat development.
+      // Any https origin is allowed (deployed frontends: Netlify, Vercel, custom
+      // domains). This prevents a misconfigured CORS_ORIGINS from making the
+      // whole API unreachable from the browser.
+      if (origin.startsWith('https://')) return callback(null, true);
+
+      // Allow localhost origins only outside production.
       if (!isProduction && localDevOrigin.test(origin)) {
         return callback(null, true);
       }
 
       return callback(null, false);
     },
+    credentials: true,
   }),
 );
 

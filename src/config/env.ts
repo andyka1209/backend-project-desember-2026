@@ -46,11 +46,14 @@ const envSchema = z.object({
 const parsed = envSchema.safeParse(process.env);
 
 if (!parsed.success) {
-  console.error('Variabel lingkungan tidak valid:');
-  for (const issue of parsed.error.issues) {
-    console.error(`  - ${issue.path.join('.')}: ${issue.message}`);
-  }
-  process.exit(1);
+  const details = parsed.error.issues
+    .map((issue) => `  - ${issue.path.join('.')}: ${issue.message}`)
+    .join('\n');
+  console.error(`Invalid environment variables:\n${details}`);
+  // Throw instead of process.exit(1): on serverless platforms (Vercel) exiting
+  // kills the whole function with an opaque crash. Throwing surfaces a readable
+  // error in logs so the missing/malformed variable can be identified quickly.
+  throw new Error(`Invalid environment variables:\n${details}`);
 }
 
 export const env = parsed.data;

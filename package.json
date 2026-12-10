@@ -17,6 +17,7 @@
     "admin:reset-password": "tsx scripts/reset-admin-password.ts",
     "bookings:expire": "tsx scripts/expire-bookings.ts",
     "smoke": "tsx scripts/smoke-test.ts && tsx scripts/smoke-flow.ts && tsx scripts/smoke-race.ts && tsx scripts/smoke-pool.ts && tsx scripts/smoke-pool-cancel.ts",
+    "qa": "tsx scripts/qa-full.ts",
     "smoke:flow": "tsx scripts/smoke-flow.ts",
     "smoke:race": "tsx scripts/smoke-race.ts",
     "smoke:pool": "tsx scripts/smoke-pool.ts",

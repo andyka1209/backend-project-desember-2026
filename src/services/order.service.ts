@@ -437,6 +437,29 @@ export async function createSnapToken(
       : 'https://app.sandbox.midtrans.com';
     const authorization = Buffer.from(`${config.serverKey}:`).toString('base64');
 
+    const grossAmount = toRupiah(order.totalAmount);
+    const unitPrice = toRupiah(order.unitPrice);
+    // Midtrans menolak bila jumlah item_details tidak sama dengan gross_amount.
+    // Harga satuan disimpan 2 desimal, jadi total (sudah dibulatkan) bisa beda
+    // dari unitPrice x quantity. Tambahkan baris penyesuaian agar selalu sama.
+    const itemDetails: Array<{ id: string; name: string; price: number; quantity: number }> = [
+      {
+        id: order.itemId,
+        name: order.itemName.slice(0, 50),
+        price: unitPrice,
+        quantity: order.quantity,
+      },
+    ];
+    const remainder = grossAmount - unitPrice * order.quantity;
+    if (remainder !== 0) {
+      itemDetails.push({
+        id: 'adjustment',
+        name: 'Penyesuaian pembulatan',
+        price: remainder,
+        quantity: 1,
+      });
+    }
+
     let responseBody: { token?: string; redirect_url?: string; error_messages?: string[] };
 
     try {
@@ -450,16 +473,9 @@ export async function createSnapToken(
         body: JSON.stringify({
           transaction_details: {
             order_id: order.orderCode,
-            gross_amount: toRupiah(order.totalAmount),
+            gross_amount: grossAmount,
           },
-          item_details: [
-            {
-              id: order.itemId,
-              name: order.itemName.slice(0, 50),
-              price: toRupiah(order.unitPrice),
-              quantity: order.quantity,
-            },
-          ],
+          item_details: itemDetails,
           customer_details: { email: userEmail },
           expiry: {
             unit: 'minutes',
@@ -470,16 +486,42 @@ export async function createSnapToken(
         signal: AbortSignal.timeout(10_000),
       });
 
-      responseBody = (await response.json()) as typeof responseBody;
+      // Kalau kredensial salah, Midtrans membalas 401 TANPA body JSON sehingga
+      // response.json() akan melempar error. Tangani statusnya lebih dulu agar
+      // pesannya jelas: ini masalah konfigurasi server, bukan pesanan pelanggan.
+      const rawText = await response.text();
+      try {
+        responseBody = rawText ? (JSON.parse(rawText) as typeof responseBody) : {};
+      } catch {
+        responseBody = {};
+      }
+
+      if (response.status === 401 || response.status === 403) {
+        throw new AppError(
+          500,
+          'MIDTRANS_CONFIG_MISSING',
+          'Server key Midtrans tidak valid. Isi MIDTRANS_SERVER_KEY dengan Server Key dari dashboard Midtrans (lihat .env.example).',
+        );
+      }
 
       if (!response.ok || typeof responseBody.token !== 'string') {
-        throw new Error(responseBody.error_messages?.join(', ') ?? 'Midtrans menolak permintaan');
+        const detail =
+          responseBody.error_messages?.join(', ') ||
+          rawText.slice(0, 200) ||
+          `HTTP ${response.status}`;
+        throw new AppError(
+          502,
+          'MIDTRANS_ERROR',
+          `Gagal membuat token pembayaran: ${detail}`,
+        );
       }
     } catch (error) {
+      // AppError yang sudah informatif diteruskan apa adanya.
+      if (error instanceof AppError) throw error;
       throw new AppError(
         502,
         'MIDTRANS_ERROR',
-        `Gagal membuat token pembayaran: ${error instanceof Error ? error.message : 'tidak diketahui'}`,
+        `Gagal menghubungi Midtrans: ${error instanceof Error ? error.message : 'tidak diketahui'}`,
       );
     }
 

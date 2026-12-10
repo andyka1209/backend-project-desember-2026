@@ -53,6 +53,28 @@ const BODY_PARSER_ERRORS: Record<string, { status: number; code: string; message
   'charset.unsupported': { status: 415, code: 'UNSUPPORTED_CHARSET', message: 'Charset permintaan tidak didukung' },
 };
 
+/** Ambil error Postgres asli (code/detail/constraint) dari pembungkus Drizzle. */
+function unwrapDatabaseError(error: unknown): {
+  code?: string;
+  detail?: string;
+  constraint?: string;
+} {
+  let current = error as
+    | { code?: unknown; detail?: unknown; constraint?: unknown; cause?: unknown }
+    | undefined;
+  for (let depth = 0; current && depth < 5; depth++) {
+    if (typeof current.code === 'string' && current.code in DATABASE_ERRORS) {
+      return {
+        code: current.code,
+        detail: typeof current.detail === 'string' ? current.detail : undefined,
+        constraint: typeof current.constraint === 'string' ? current.constraint : undefined,
+      };
+    }
+    current = current.cause as typeof current;
+  }
+  return {};
+}
+
 export const errorHandler: ErrorRequestHandler = (error, _req, res, _next) => {
   if (error instanceof ZodError) {
     res.status(400).json({
@@ -91,7 +113,10 @@ export const errorHandler: ErrorRequestHandler = (error, _req, res, _next) => {
     return;
   }
 
-  const databaseError = error as { code?: string; detail?: string; constraint?: string };
+  // Drizzle membungkus error Postgres dalam `DrizzleQueryError`; kode SQLSTATE
+  // (mis. 23505 unik) ada di `error.cause`, bukan di level atas. Tanpa ini,
+  // pelanggaran unik jatuh ke 500 padahal seharusnya 409.
+  const databaseError = unwrapDatabaseError(error);
   const mapped = databaseError.code ? DATABASE_ERRORS[databaseError.code] : undefined;
 
   if (mapped) {
