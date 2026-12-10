@@ -22,6 +22,27 @@ apiRouter.get('/health', (_req, res) => {
   res.json({ success: true, message: 'API is running', data: { uptime: process.uptime() } });
 });
 
+/** TEMP diagnostic: report DB connectivity. Remove after troubleshooting. */
+apiRouter.get('/health/db', async (_req, res) => {
+  try {
+    const { db } = await import('../config/db');
+    const { sql } = await import('drizzle-orm');
+    const rows = await db.execute(sql`select 1 as ok`);
+    res.json({ success: true, data: { connected: true, rows: rows.rowCount ?? rows.length ?? 0 } });
+  } catch (error) {
+    const e = error as { message?: string; code?: string; cause?: unknown };
+    const cause = (e.cause as { message?: string; code?: string }) ?? {};
+    res.status(500).json({
+      success: false,
+      message: e.message ?? 'db error',
+      error: {
+        code: e.code ?? cause.code ?? 'DB_ERROR',
+        details: [{ causeMessage: cause.message ?? null }],
+      },
+    });
+  }
+});
+
 /**
  * Housekeeping manual untuk cron eksternal / Vercel Cron (serverless tidak punya
  * proses yang hidup terus). Dilindungi `Authorization: Bearer <CRON_SECRET>
