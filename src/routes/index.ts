@@ -25,10 +25,10 @@ apiRouter.get('/health', (_req, res) => {
 /** TEMP diagnostic: report DB connectivity. Remove after troubleshooting. */
 apiRouter.get('/health/db', async (_req, res) => {
   try {
-    const { db } = await import('../config/db');
-    const { sql } = await import('drizzle-orm');
-    const rows = await db.execute(sql`select 1 as ok`);
-    res.json({ success: true, data: { connected: true, rows: rows.rowCount ?? rows.length ?? 0 } });
+    const { db } = await import('../config/db.js');
+    const result = await db.execute('select 1 as ok');
+    const rows = (result as unknown as { rows?: unknown[] }).rows ?? [];
+    res.json({ success: true, data: { connected: true, rows: rows.length } });
   } catch (error) {
     const e = error as { message?: string; code?: string; cause?: unknown };
     const cause = (e.cause as { message?: string; code?: string }) ?? {};
