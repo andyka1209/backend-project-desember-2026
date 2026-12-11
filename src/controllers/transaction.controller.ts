@@ -7,6 +7,7 @@ import {
   createSnapTokenSchema,
   handleMidtransWebhook,
   parseOrThrow,
+  syncOrderPaymentStatus,
 } from '../services/order.service';
 import { checkTicket, confirmTicket, getOrderReceipt, listMyTickets, verifyTicketSchema } from '../services/ticket.service';
 import type { DocumentTicketStatus } from '../services/ticket.service';
@@ -85,6 +86,27 @@ export async function orderReceiptController(req: Request, res: Response, next: 
       throw new AppError(400, 'VALIDATION_ERROR', 'orderId wajib diisi');
     }
     sendSuccess(res, await getOrderReceipt(user.id, orderId, user.role === 'admin'));
+  } catch (error) {
+    next(error);
+  }
+}
+
+/**
+ * Tombol "Check status": backend bertanya langsung ke Midtrans (Status API),
+ * memperbarui database lewat handler webhook yang sama, lalu mengembalikan
+ * struk terbaru dengan bentuk identik dengan GET /orders/:orderId.
+ */
+export async function syncOrderStatusController(req: Request, res: Response, next: NextFunction) {
+  try {
+    const user = getAuthUser(req);
+    const rawId = req.params.orderId;
+    const orderId = Array.isArray(rawId) ? rawId[0] : rawId;
+    if (!orderId) {
+      throw new AppError(400, 'VALIDATION_ERROR', 'orderId wajib diisi');
+    }
+    const isAdmin = user.role === 'admin';
+    await syncOrderPaymentStatus(user.id, orderId, midtransConfig, isAdmin);
+    sendSuccess(res, await getOrderReceipt(user.id, orderId, isAdmin), 'Status diperbarui');
   } catch (error) {
     next(error);
   }

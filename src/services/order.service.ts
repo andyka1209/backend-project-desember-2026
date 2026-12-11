@@ -1083,3 +1083,107 @@ async function notifyUser(
     data: { orderId: order.id },
   });
 }
+
+/* -------------------------------------------------------------------------- */
+/*                        Sinkronisasi status (Check status)                  */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Tanya status transaksi langsung ke Midtrans (Status API), lalu proses dengan
+ * `handleMidtransWebhook` yang sama. Dipakai tombol "Check status" dan polling
+ * aplikasi, sehingga status tetap ter-update walau webhook tidak sampai
+ * (mis. server masih di localhost).
+ */
+export async function syncOrderPaymentStatus(
+  userId: string,
+  orderId: string,
+  config: MidtransConfig,
+  isAdmin = false,
+): Promise<{ synced: boolean; orderStatus: string; message: string }> {
+  if (!config.serverKey || !config.signatureSecret) {
+    throw new AppError(500, 'MIDTRANS_CONFIG_MISSING', 'Midtrans belum dikonfigurasi');
+  }
+
+  const findOrder = async () => {
+    const [row] = await db
+      .select()
+      .from(orders)
+      .where(
+        isAdmin
+          ? eq(orders.id, orderId)
+          : and(eq(orders.id, orderId), eq(orders.userId, userId)),
+      )
+      .limit(1);
+    return row;
+  };
+
+  const order = await findOrder();
+  if (!order) {
+    throw new AppError(404, 'ORDER_NOT_FOUND', 'Pesanan tidak ditemukan');
+  }
+  if (order.status === 'paid' || order.status === 'completed') {
+    return { synced: false, orderStatus: order.status, message: 'Pesanan sudah dibayar' };
+  }
+
+  const baseUrl = config.isProduction
+    ? 'https://api.midtrans.com'
+    : 'https://api.sandbox.midtrans.com';
+  const authorization = Buffer.from(`${config.serverKey}:`).toString('base64');
+
+  let body: Record<string, unknown> = {};
+  try {
+    const response = await fetch(`${baseUrl}/v2/${encodeURIComponent(order.orderCode)}/status`, {
+      headers: { Accept: 'application/json', Authorization: `Basic ${authorization}` },
+      signal: AbortSignal.timeout(10_000),
+    });
+    const rawText = await response.text();
+    try {
+      body = rawText ? (JSON.parse(rawText) as Record<string, unknown>) : {};
+    } catch {
+      body = {};
+    }
+    if (response.status === 401 || response.status === 403) {
+      throw new AppError(
+        500,
+        'MIDTRANS_CONFIG_MISSING',
+        'Server key Midtrans tidak valid atau tidak cocok dengan mode sandbox/production',
+      );
+    }
+  } catch (error) {
+    if (error instanceof AppError) throw error;
+    throw new AppError(
+      502,
+      'MIDTRANS_ERROR',
+      `Gagal menghubungi Midtrans: ${error instanceof Error ? error.message : 'tidak diketahui'}`,
+    );
+  }
+
+  // Midtrans membalas status_code "404" bila transaksi belum dibuat di sisi mereka
+  // (pelanggan belum memilih channel pembayaran).
+  if (
+    String(body.status_code ?? '') === '404' ||
+    typeof body.transaction_status !== 'string' ||
+    typeof body.order_id !== 'string' ||
+    typeof body.gross_amount !== 'string'
+  ) {
+    return { synced: false, orderStatus: order.status, message: 'Belum ada transaksi di Midtrans' };
+  }
+
+  // Respons ini datang langsung dari Midtrans lewat HTTPS dengan Server Key kita,
+  // jadi aman dipercaya. Signature dihitung ulang dengan secret yang sama dengan
+  // jalur webhook supaya lolos verifikasi.
+  body.signature_key = crypto
+    .createHash('sha512')
+    .update(`${body.order_id}${body.status_code}${body.gross_amount}${config.signatureSecret}`)
+    .digest('hex');
+
+  await handleMidtransWebhook(body, config);
+
+  // Baca ulang dari database supaya hasilnya akurat.
+  const fresh = await findOrder();
+  return {
+    synced: true,
+    orderStatus: fresh?.status ?? order.status,
+    message: 'Status disinkronkan dengan Midtrans',
+  };
+}
