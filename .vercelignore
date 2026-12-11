@@ -1,0 +1,13 @@
+node_modules
+dist
+.env
+.env.*
+!.env.example
+.git
+.vercel
+scripts
+docs
+drizzle
+*.log
+*.tsbuildinfo
+qa-*.png

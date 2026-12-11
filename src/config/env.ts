@@ -30,6 +30,15 @@ const envSchema = z.object({
   MIDTRANS_SERVER_KEY: z.string().default(''),
   MIDTRANS_SIGNATURE_SECRET_KEY: z.string().default(''),
   MIDTRANS_IS_PRODUCTION: z.enum(['true', 'false']).default('false'),
+  /**
+   * Payment channel yang dikirim ke Snap (`enabled_payments`). Dipisah koma.
+   * Kosong = pakai daftar bawaan. Tanpa daftar ini, merchant yang belum mengatur
+   * "Payment Channels" di dashboard menghasilkan halaman Snap kosong
+   * ("No payment channels available").
+   */
+  MIDTRANS_ENABLED_PAYMENTS: z
+    .string()
+    .default('other_qris,gopay,shopeepay,bank_transfer,echannel,cstore,credit_card'),
   CLOUDINARY_CLOUD_NAME: z.string().default(''),
   CLOUDINARY_API_KEY: z.string().default(''),
   CLOUDINARY_API_SECRET: z.string().default(''),

@@ -214,3 +214,50 @@ flutter build web --release --dart-define=API_BASE_URL=https://<backend>.vercel.
 
 Tanpa `--dart-define`, aplikasi tetap memakai `http://localhost:5000/api` dan
 login akan selalu gagal di domain Netlify.
+
+Tergantung bagian aplikasimu. Karena SwimEase kelihatannya Flutter dengan backend Node.js, ini tempatnya.
+
+## Kalau dolar hanya untuk tampilan harga (paling umum)
+
+Taruh di **Flutter**, bukan di backend.
+
+1. Buat file baru `lib/utils/currency.dart`:
+```dart
+import 'package:intl/intl.dart';
+
+const double usdRate = 16000; // 1 USD = Rp16.000, ganti sesuai kurs
+
+String idrToUsdText(num idr) {
+  final usd = idr / usdRate;
+  return NumberFormat.currency(locale: 'en_US', symbol: '\$').format(usd);
+}
+```
+2. Jalankan `flutter pub add intl` kalau belum ada.
+3. Di halaman yang menampilkan harga, import filenya lalu pakai:
+```dart
+import '../utils/currency.dart';
+
+Text(idrToUsdText(order.totalPrice)) // tadinya Text('Rp${order.totalPrice}')
+```
+Cari semua tempat yang menampilkan `Rp...` (halaman daftar kelas, detail, keranjang, riwayat order), lalu ganti satu per satu.
+
+## Kalau mau konversi di backend (Node.js)
+
+1. Buat file `back-end/src/utils/currency.ts` (atau `.js` kalau project JavaScript) dan isi dengan fungsi `idrToUsd` dan `formatUsd` dari jawaban sebelumnya.
+2. Tambahkan di `.env`:
+```env
+USD_RATE=16000
+```
+3. Pakai di route yang mengirim data harga ke aplikasi:
+```js
+const { idrToUsd, formatUsd } = require("./utils/currency");
+
+res.json({ ...order, harga_usd: formatUsd(idrToUsd(order.total)) });
+```
+Restart server setelah mengubah `.env`.
+
+## Yang jangan diubah
+
+Bagian yang membuat transaksi Midtrans (`gross_amount`) **tetap pakai rupiah**. Jangan taruh konversi dolar di situ, karena Midtrans hanya menerima IDR dan transaksinya akan gagal atau nominalnya salah.
+
+Kalau kamu kirim potongan kode halaman yang menampilkan harga (Flutter) atau route-nya (backend), aku tunjukkan baris persisnya yang diganti.

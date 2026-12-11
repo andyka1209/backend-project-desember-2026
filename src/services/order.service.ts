@@ -64,6 +64,11 @@ export interface MidtransConfig {
 
 export type PaymentMethod = 'cash' | 'bank_transfer' | 'e_wallet' | 'card';
 
+/** Channel pembayaran yang dikirim ke Snap (dari `MIDTRANS_ENABLED_PAYMENTS`). */
+const enabledPayments = env.MIDTRANS_ENABLED_PAYMENTS.split(',')
+  .map((value) => value.trim())
+  .filter(Boolean);
+
 /** Ubah ZodError menjadi AppError 400 dengan pesan bahasa Indonesia. */
 export function parseOrThrow<T extends z.ZodType>(schema: T, data: unknown): z.infer<T> {
   const result = schema.safeParse(data);
@@ -451,13 +456,19 @@ export async function createSnapToken(
       },
     ];
     const remainder = grossAmount - unitPrice * order.quantity;
-    if (remainder !== 0) {
+    // Midtrans tidak menerima item detail dengan harga negatif.
+    // Hanya tambahkan baris penyesuaian bila sisa pembulatan positif.
+    if (remainder > 0) {
       itemDetails.push({
         id: 'adjustment',
         name: 'Penyesuaian pembulatan',
         price: remainder,
         quantity: 1,
       });
+    } else if (remainder < 0) {
+      // Jika satuan x qty lebih besar dari total, kurangi qty pada item utama
+      // agar total item_details selalu sama dengan gross_amount.
+      itemDetails[0].quantity = Math.max(1, Math.floor(grossAmount / unitPrice));
     }
 
     let responseBody: { token?: string; redirect_url?: string; error_messages?: string[] };
@@ -477,6 +488,9 @@ export async function createSnapToken(
           },
           item_details: itemDetails,
           customer_details: { email: userEmail },
+          // Tanpa daftar ini, merchant yang belum mengatur channel di dashboard
+          // diarahkan ke halaman Snap kosong ("No payment channels available").
+          ...(enabledPayments.length > 0 ? { enabled_payments: enabledPayments } : {}),
           expiry: {
             unit: 'minutes',
             duration: Math.max(1, Math.round((order.expiresAt.getTime() - Date.now()) / 60_000)),
